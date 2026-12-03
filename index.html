@@ -113,6 +113,15 @@ ol.words{list-style:none;padding:0;margin:14px 0 24px}
 .verdict{font-weight:700;font-size:20px;margin-top:12px}.verdict.ok{color:var(--blue)}.verdict.ng{color:var(--red)}
 .hintw{font:700 24px/1.3 "Inter Tight",sans-serif;letter-spacing:.12em;margin-top:12px;overflow-wrap:anywhere}
 .hintw .m{color:var(--blue)}.hintw .x{color:var(--red)}.hintw .u{color:var(--mut)}
+.days{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px;margin-top:12px}
+.days button{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);font:600 14px "Inter Tight",sans-serif}
+.days button[aria-pressed=true]{background:var(--blue);color:#fff;border-color:transparent}
+.player{position:sticky;bottom:0;z-index:5;background:var(--bg);border-top:1px solid var(--line);padding:10px 0 max(10px,env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.player .now{flex:1 1 100%;font-size:14px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.player .btn{padding:8px 12px}.player label{display:inline-flex;align-items:center;gap:6px;min-height:44px;font-weight:600}
+.player input[type=checkbox]{width:20px;height:20px;accent-color:var(--blue)}
+.w.cur{background:color-mix(in srgb,var(--hi) 35%,transparent);border-radius:10px}
+.w.cur .no{color:var(--ink)}
 .foot{color:var(--mut);font-size:13px;padding:0 0 30px}
 .toolbar{display:flex;gap:6px;flex-wrap:wrap}
 .chip{min-height:36px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);font-size:13px}
@@ -133,7 +142,7 @@ const lsGet=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return n
 const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 const SAY='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
 let W=[],BY={},N={},S=lsGet('voca-s')||{},P=Object.assign({hide:'none',front:'word',auto:false,last:0},lsGet('voca-p')||{});
-let play=null;
+let RD={on:false,list:[],i:0,tok:0},play=null;
 const savP=()=>lsSet('voca-p',P);
 const lv=n=>S[n]?S[n][0]:-1;
 const isDue=n=>S[n]&&S[n][1]<=today();
@@ -172,10 +181,11 @@ function bindTools(){
 function msg(t){const f=$('#sync');if(f)f.textContent=t}
 /* ---------- views ---------- */
 function route(){
-  play=null;
+  play=null;stopRead();
   const h=location.hash.slice(1);
   if(/^day-\d+$/.test(h)&&BY[+h.slice(4)])dayView(+h.slice(4));
   else if(h==='wrong')wrongView();
+  else if(h==='collect')collectView();
   else homeView();
 }
 function homeView(){
@@ -192,6 +202,7 @@ function homeView(){
     <button class="btn main" id="goDue" ${due?'':'disabled'}>${due?`오늘 복습 시작 · ${due}개`:'오늘 복습 끝'}</button>
     ${P.last?`<a class="btn" href="#day-${P.last}" style="text-decoration:none;display:inline-flex;align-items:center">Day ${P.last} 이어서</a>`:''}
     <a class="btn" href="#wrong" style="text-decoration:none;display:inline-flex;align-items:center">오답노트</a>
+    <a class="btn" href="#collect" style="text-decoration:none;display:inline-flex;align-items:center">단어 모아 공부하기</a>
    </div></div></div>
   <div class="wrap">
    <input class="search" id="q" type="search" placeholder="단어나 뜻으로 찾기" autocomplete="off" aria-label="단어 검색">
@@ -403,6 +414,66 @@ function spCheck(){
   }else{spFail();p.st='wrong';renderSpell()}
 }
 function spNext(){const p=play;if(p&&p.type==='spell'&&['right','shown'].includes(p.st)){p.i++;spNew();renderSpell()}}
+
+/* ---------- collect & read aloud ---------- */
+function collectView(){
+  const days=Object.keys(BY).map(Number);
+  P.sel=(P.sel||[]).filter(d=>BY[d]);
+  const xs=W.filter(x=>P.sel.includes(x.d));
+  app.innerHTML=`<div class="wrap"><a class="back" href="#home">← 전체 Day</a>
+   <h2 style="margin-top:6px">단어 모아 공부하기</h2><p class="sub">Day를 여러 개 고르면 단어를 한 번에 모아 보여주고, 순서대로 단어와 뜻을 읽어 줘요.</p>
+   <div class="days" role="group" aria-label="Day 선택">${days.map(d=>`<button data-sel="${d}" aria-pressed="${P.sel.includes(d)}">Day ${d}</button>`).join('')}</div>
+   <div class="row"><button class="btn" id="selAll">전체 선택</button><button class="btn" id="selNone" ${P.sel.length?'':'disabled'}>선택 해제</button></div>
+   <h2>${P.sel.length?`선택한 Day ${P.sel.length}개 · ${xs.length}단어`:'Day를 골라 주세요'}</h2>
+   ${xs.length?`<div class="row" style="margin-top:8px"><button class="btn" id="cS">카드로 외우기</button><button class="btn" id="cQ" ${xs.length>3?'':'disabled'}>퀴즈 영→한</button><button class="btn" id="cP">주관식 한→영</button></div>
+   <div class="seg" role="group" aria-label="목록 가리기">${[['none','모두 보기'],['mean','뜻 가리기'],['word','단어 가리기']].map(([v,t])=>`<button data-hide="${v}" aria-pressed="${P.hide===v}">${t}</button>`).join('')}</div>
+   <ol class="words hide-${P.hide}">${xs.map(x=>rowHTML(x,true).replace('<li class="w">',`<li class="w" id="r${x.n}">`)).join('')}</ol>
+   <div class="player">
+    <div class="now" id="rdNow">${canSay?'읽기를 누르면 단어 → 뜻 순서로 읽어 줘요. 번호를 누르면 거기서부터 읽어요.':'이 브라우저는 읽어 주기를 지원하지 않아요.'}</div>
+    <button class="btn main" id="rdGo" ${canSay?'':'disabled'}>읽기 시작</button>
+    <button class="btn" id="rdStop" ${canSay?'':'disabled'}>처음으로</button>
+    <label><input type="checkbox" id="rdRep" ${P.rep?'checked':''}> 반복 학습</label>
+    <label><select id="rdRate" class="btn" aria-label="읽기 속도" style="min-height:40px;padding:4px 6px">${[[.7,'느리게'],[.9,'보통'],[1.1,'빠르게']].map(([v,t])=>`<option value="${v}" ${(P.rate||.9)==v?'selected':''}>${t}</option>`).join('')}</select></label>
+   </div>`:'<div class="empty">위에서 공부할 Day를 하나 이상 눌러 주세요.</div>'}
+   <p class="foot" id="sync">${syncText()}</p></div>`;
+  RD.list=xs;if(RD.i>=xs.length)RD.i=0;
+  const save=()=>{P.sel.sort((a,b)=>a-b);savP();stopRead();RD.i=0;collectView()};
+  app.querySelectorAll('[data-sel]').forEach(b=>b.onclick=()=>{const d=+b.dataset.sel;P.sel=P.sel.includes(d)?P.sel.filter(v=>v!==d):[...P.sel,d];save()});
+  $('#selAll').onclick=()=>{P.sel=days.slice();save()};
+  $('#selNone').onclick=()=>{P.sel=[];save()};
+  if(!xs.length)return;
+  const t=`Day ${P.sel.length>3?P.sel.slice(0,3).join(', ')+' 외':P.sel.join(', ')}`;
+  $('#cS').onclick=()=>study(xs,t);$('#cQ').onclick=()=>quiz(xs,'ek',t+' 퀴즈');$('#cP').onclick=()=>spell(xs,t+' 주관식');
+  $('#rdGo').onclick=()=>RD.on?pauseRead():startRead();
+  $('#rdStop').onclick=()=>{stopRead();RD.i=0;markRow()};
+  $('#rdRep').onchange=e=>{P.rep=e.target.checked;savP()};
+  $('#rdRate').onchange=e=>{P.rate=+e.target.value;savP()};
+  app.querySelectorAll('ol.words .no').forEach(el=>{el.style.cursor='pointer';el.onclick=()=>{const n=+el.closest('li').id.slice(1);RD.i=RD.list.findIndex(x=>x.n===n);if(canSay)startRead()}});
+  markRow();
+}
+const koSpeech=x=>x.m.map(([p,v])=>v.replace(/\[[^\]]*\]/g,'').replace(/;/g,',')).join('. ');
+function utter(text,lang,done){
+  const tok=RD.tok;let fin=false;
+  const end=()=>{if(fin)return;fin=true;clearTimeout(fb);if(RD.on&&tok===RD.tok)done()};
+  const fb=setTimeout(end,1500+text.length*(lang==='en-US'?160:260)/(P.rate||.9));
+  try{const u=new SpeechSynthesisUtterance(text);u.lang=lang;u.rate=P.rate||.9;u.onend=end;u.onerror=end;speechSynthesis.speak(u)}catch(e){end()}
+}
+function readStep(){
+  if(!RD.on)return;
+  if(RD.i>=RD.list.length){if(P.rep&&RD.list.length){RD.i=0}else{stopRead();RD.i=0;markRow();$('#rdNow')&&($('#rdNow').textContent='끝까지 읽었어요.');return}}
+  const x=RD.list[RD.i],tok=RD.tok;markRow(true);
+  utter(x.w,'en-US',()=>setTimeout(()=>{if(!RD.on||tok!==RD.tok)return;
+    utter(koSpeech(x),'ko-KR',()=>setTimeout(()=>{if(!RD.on||tok!==RD.tok)return;RD.i++;readStep()},700))},350));
+}
+function startRead(){if(!canSay||!RD.list.length)return;try{speechSynthesis.cancel()}catch(e){}RD.tok++;RD.on=true;const b=$('#rdGo');if(b)b.textContent='일시 정지';readStep()}
+function pauseRead(){RD.on=false;RD.tok++;try{speechSynthesis.cancel()}catch(e){}const b=$('#rdGo');if(b)b.textContent='이어서 읽기';markRow()}
+function stopRead(){RD.on=false;RD.tok++;try{canSay&&speechSynthesis.cancel()}catch(e){}const b=$('#rdGo');if(b)b.textContent='읽기 시작'}
+function markRow(scroll){
+  app.querySelectorAll('.w.cur').forEach(e=>e.classList.remove('cur'));
+  const x=RD.list[RD.i],n=$('#rdNow');if(!x)return;
+  const li=$('#r'+x.n);if(li&&(RD.on||RD.i>0)){li.classList.add('cur');if(scroll)li.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}
+  if(n&&(RD.on||RD.i>0))n.textContent=`${RD.i+1} / ${RD.list.length} · Day ${x.d} · ${x.w}${P.rep?' · 반복 중':''}`;
+}
 
 /* ---------- events ---------- */
 app.addEventListener('click',e=>{
