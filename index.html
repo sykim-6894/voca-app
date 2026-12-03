@@ -105,6 +105,14 @@ ol.words{list-style:none;padding:0;margin:14px 0 24px}
 .opts .en{font-size:18px}
 .sum{flex:1;display:flex;flex-direction:column;justify-content:center;text-align:center;gap:6px}
 .sum .big{font:700 56px/1 "Inter Tight",sans-serif;color:var(--blue)}
+.sp{display:grid;gap:8px;padding-bottom:max(16px,env(safe-area-inset-bottom))}
+.sp input{width:100%;min-height:56px;font:700 22px "Inter Tight",sans-serif;padding:8px 14px;border-radius:14px;border:2px solid var(--line);background:var(--card);text-align:center}
+.sp input:focus{border-color:var(--blue);outline:0}
+.sp .btns{display:flex;gap:8px}.sp .btns button{flex:1;min-height:52px;border-radius:14px;font-weight:700;border:1px solid var(--line);background:var(--soft)}
+.sp .btns .main{background:var(--blue);color:#fff;border:0}.sp .btns .dark{background:var(--ink);color:var(--bg);border:0}
+.verdict{font-weight:700;font-size:20px;margin-top:12px}.verdict.ok{color:var(--blue)}.verdict.ng{color:var(--red)}
+.hintw{font:700 24px/1.3 "Inter Tight",sans-serif;letter-spacing:.12em;margin-top:12px;overflow-wrap:anywhere}
+.hintw .m{color:var(--blue)}.hintw .x{color:var(--red)}.hintw .u{color:var(--mut)}
 .foot{color:var(--mut);font-size:13px;padding:0 0 30px}
 .toolbar{display:flex;gap:6px;flex-wrap:wrap}
 .chip{min-height:36px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);font-size:13px}
@@ -213,7 +221,7 @@ function dayView(d){
    <div class="row">
     <button class="btn main" id="sAll">카드로 외우기</button>
     <button class="btn" id="sWeak" ${weak.length?'':'disabled'}>아직 못 외운 것만 · ${weak.length}</button>
-    <button class="btn" id="qEK">퀴즈 영→한</button><button class="btn" id="qKE">퀴즈 한→영</button>
+    <button class="btn" id="qEK">퀴즈 영→한</button><button class="btn" id="qKE">퀴즈 한→영</button><button class="btn" id="qSP">주관식 한→영</button>
    </div>
    <div class="seg" role="group" aria-label="목록 가리기">
     ${[['none','모두 보기'],['mean','뜻 가리기'],['word','단어 가리기']].map(([v,t])=>`<button data-hide="${v}" aria-pressed="${P.hide===v}">${t}</button>`).join('')}
@@ -226,17 +234,18 @@ function dayView(d){
   $('#sWeak').onclick=()=>{go();study(weak,`Day ${d} · 못 외운 것`)};
   $('#qEK').onclick=()=>{go();quiz(xs,'ek',`Day ${d} 퀴즈`)};
   $('#qKE').onclick=()=>{go();quiz(xs,'ke',`Day ${d} 퀴즈`)};
+  $('#qSP').onclick=()=>{go();spell(xs,`Day ${d} 주관식`)};
   window.scrollTo(0,0);
 }
 function wrongView(){
   const xs=wrongList();
   app.innerHTML=`<div class="wrap"><a class="back" href="#home">← 전체 Day</a>
    <h2 style="margin-top:6px">오답노트</h2><p class="sub">'몰라요'를 누르거나 퀴즈에서 틀린 단어예요. 많이 틀린 순서로 모았어요.</p>
-   <div class="row"><button class="btn main" id="sW" ${xs.length?'':'disabled'}>카드로 외우기</button><button class="btn" id="qW" ${xs.length>3?'':'disabled'}>퀴즈 영→한</button></div>
+   <div class="row"><button class="btn main" id="sW" ${xs.length?'':'disabled'}>카드로 외우기</button><button class="btn" id="qW" ${xs.length>3?'':'disabled'}>퀴즈 영→한</button><button class="btn" id="spW" ${xs.length?'':'disabled'}>주관식 한→영</button></div>
    ${xs.length?`<ol class="words">${xs.map(x=>rowHTML(x,true).replace('<li class="w">',`<li class="w" data-n="${x.n}">`).replace(/(<div class="no">.*?)(<\/div>)/,`$1<b style="color:var(--red)">×${S[x.n][2]}</b>$2`)).join('')}</ol>
    <button class="btn" id="clr" style="margin-bottom:40px">외운 단어(3단계 이상)는 오답노트에서 빼기</button>`:'<div class="empty">아직 틀린 단어가 없어요. 카드 학습에서 \'몰라요\'를 누른 단어가 여기에 모여요.</div>'}
    <p class="foot" id="sync">${syncText()}</p></div>`;
-  if(xs.length){$('#sW').onclick=()=>study(xs,'오답노트');$('#qW').onclick=()=>quiz(xs,'ek','오답 퀴즈');
+  if(xs.length){$('#sW').onclick=()=>study(xs,'오답노트');$('#qW').onclick=()=>quiz(xs,'ek','오답 퀴즈');$('#spW').onclick=()=>spell(xs,'오답 주관식');
    $('#clr').onclick=()=>{for(const x of xs)if(lv(x.n)>=3){S[x.n]=[...S[x.n]];S[x.n][2]=0;mark(x.d)}wrongView()}}
   window.scrollTo(0,0);
 }
@@ -290,7 +299,9 @@ function quiz(list,dir,title){
 }
 function shuf(r){for(let i=r.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[r[i],r[j]]=[r[j],r[i]]}return r}
 function setOrd(o){
-  const p=play;if(!p||p.type!=='quiz'||p.ord===o)return;
+  const p=play;if(!p||!['quiz','spell'].includes(p.type)||p.ord===o)return;
+  if(p.type==='spell'){const k=p.graded?p.i+1:p.i,rest=p.q.slice(k);
+    p.q=p.q.slice(0,k).concat(o==='book'?rest.sort((a,b)=>a.n-b.n):shuf(rest));p.ord=o;if(!p.graded)spNew();renderSpell();return}
   const k=p.ans>=0?p.i+1:p.i,rest=p.q.slice(k);
   p.q=p.q.slice(0,k).concat(o==='book'?rest.sort((a,b)=>a.n-b.n):shuf(rest));p.ord=o;
   if(p.ans<0)nextQ();else renderQuiz();
@@ -331,6 +342,64 @@ function answer(i){
 }
 function adv(){const p=play;if(p&&p.type==='quiz'&&p.ans>=0){p.i++;nextQ()}}
 
+/* ---------- spelling quiz (ko -> en, typed) ---------- */
+const norm=t=>String(t).toLowerCase().replace(/[\u2018\u2019`]/g,"'").replace(/\s+/g,' ').trim();
+function spell(list,title){
+  if(!list.length)return;
+  play={type:'spell',title,q:shuf(list.slice()),i:0,score:0,miss:[],ord:'rand'};spNew();renderSpell();window.scrollTo(0,0);
+}
+function spNew(){Object.assign(play,{st:'input',val:'',hint:false,graded:false,failed:false})}
+function hintHTML(x,v){
+  const w=x.w,t=norm(v),n=norm(w);let k=0;while(k<t.length&&k<n.length&&t[k]===n[k])k++;
+  if(t){const typed=v.trim();return`<span class="m">${esc(typed.slice(0,k))}</span><span class="x">${esc(typed.slice(k))}</span>${k===0?` <span class="u">(${esc(w[0])}…)</span>`:''}`}
+  return`<span class="m">${esc(w[0])}</span><span class="u">${esc(w.slice(1).replace(/[^ ]/g,'_'))}</span>`;
+}
+function renderSpell(){
+  const p=play,x=p.q[p.i];
+  if(!x){
+    app.innerHTML=`<div class="wrap play"><div class="top"><span class="t">${esc(p.title)}</span><button class="x" data-close aria-label="닫기">×</button></div>
+     <div class="sum"><div class="big">${p.score}/${p.q.length}</div><p>한 번에 맞힌 단어 ${p.score}개${p.miss.length?` · 틀린 ${p.miss.length}개는 오답노트에 담았어요.`:''}</p>
+     <div class="row" style="justify-content:center">${p.miss.length?`<button class="btn main" id="mc">틀린 것 다시 쓰기</button>`:''}<button class="btn" data-close>목록으로</button></div></div></div>`;
+    if(p.miss.length)$('#mc').onclick=()=>spell(p.miss,p.title+' · 틀린 단어');return;
+  }
+  const st=p.st,done=st==='right'||st==='shown';
+  const verdict=st==='right'?'<div class="verdict ok">정답</div>':st==='wrong'?'<div class="verdict ng">오답</div>':'';
+  app.innerHTML=`<div class="wrap play"><div class="top"><button class="x" data-close aria-label="닫기">×</button><span class="t">${esc(p.title)}</span><span class="c">${p.i+1} / ${p.q.length}</span></div>
+   <div class="bar"><i style="width:${p.i/p.q.length*100}%"></i></div>
+   <div class="toolbar" style="margin-top:10px"><button class="chip" data-ord="rand" aria-pressed="${p.ord==='rand'}">랜덤 순서</button><button class="chip" data-ord="book" aria-pressed="${p.ord==='book'}">교재 순서로 정렬</button></div>
+   <div class="card" style="cursor:default;min-height:240px"><span class="tag">맞힌 수 ${p.score}</span>
+    <div class="bigko">${meanHTML(x)}</div>
+    ${done?`<div class="big back" style="margin-top:14px">${esc(x.w)}</div>${canSay?`<button class="say" data-say="${x.n}" aria-label="발음 듣기">${SAY}</button>`:''}`:''}
+    ${verdict}
+    ${!done&&p.hint?`<div class="hintw" id="hw">${hintHTML(x,p.val)}</div>`:''}
+    ${done&&x.e?`<div class="ex">${esc(x.e)}<i>${esc(x.k)}</i></div>`:''}</div>
+   <form class="sp" id="spf" autocomplete="off">
+    <input id="spi" type="text" inputmode="latin" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="영단어를 쓰세요" aria-label="영단어 입력" value="${esc(p.val)}" ${done?'disabled':''}>
+    ${done?`<div class="btns"><button type="button" class="dark" id="spn">다음 (Enter)</button></div>`
+     :st==='wrong'?`<div class="btns"><button type="button" id="spr">다시 쓰기</button><button type="button" id="sph">힌트 보기</button><button type="button" class="main" id="spa">답 보기</button></div>`
+     :`<div class="btns"><button type="button" id="sph">힌트 보기</button><button type="submit" class="main">확인</button></div>`}
+   </form></div>`;
+  const inp=$('#spi');
+  $('#spf').onsubmit=e=>{e.preventDefault();spCheck()};
+  inp.oninput=()=>{p.val=inp.value;const h=$('#hw');if(h)h.innerHTML=hintHTML(x,p.val)};
+  const b=id=>$(id);
+  if(b('#sph'))b('#sph').onclick=()=>{p.hint=true;renderSpell()};
+  if(b('#spr'))b('#spr').onclick=()=>{p.val='';p.st='input';renderSpell()};
+  if(b('#spa'))b('#spa').onclick=()=>{spFail();p.st='shown';renderSpell();if(P.auto)speak(x.w)};
+  if(b('#spn'))b('#spn').onclick=spNext;
+  if(done)b('#spn').focus();else{inp.focus();const L=inp.value.length;try{inp.setSelectionRange(L,L)}catch(e){}}
+}
+function spFail(){const p=play,x=p.q[p.i];p.failed=true;if(!p.graded){p.graded=true;grade(x.n,0);p.miss.push(x)}}
+function spCheck(){
+  const p=play,x=p.q[p.i];if(!x||!['input','wrong'].includes(p.st))return;
+  p.val=$('#spi').value;if(!norm(p.val))return;
+  if(norm(p.val)===norm(x.w)){
+    if(!p.graded){p.graded=true;grade(x.n,p.hint?1:2);p.score++}
+    p.st='right';renderSpell();if(P.auto)speak(x.w);
+  }else{spFail();p.st='wrong';renderSpell()}
+}
+function spNext(){const p=play;if(p&&p.type==='spell'&&['right','shown'].includes(p.st)){p.i++;spNew();renderSpell()}}
+
 /* ---------- events ---------- */
 app.addEventListener('click',e=>{
   const t=e.target;
@@ -349,6 +418,8 @@ document.addEventListener('keydown',e=>{
     if((e.key===' '||e.key==='Enter')&&!play.flip){e.preventDefault();flip()}
     else if(play.flip&&'123'.includes(e.key)&&e.key){e.preventDefault();gradeCard(+e.key-1)}
     else if(e.key==='p'||e.key==='P'){const x=play.q[play.i];if(x)speak(x.w)}
+  }else if(play.type==='spell'){
+    if(e.key==='Enter'){e.preventDefault();spNext()}
   }else{
     if('1234'.includes(e.key)&&e.key){e.preventDefault();answer(+e.key-1)}
     else if(e.key==='Enter'||e.key===' '){e.preventDefault();adv()}
