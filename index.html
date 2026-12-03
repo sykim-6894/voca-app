@@ -348,11 +348,12 @@ function spell(list,title){
   if(!list.length)return;
   play={type:'spell',title,q:shuf(list.slice()),i:0,score:0,miss:[],ord:'rand'};spNew();renderSpell();window.scrollTo(0,0);
 }
-function spNew(){Object.assign(play,{st:'input',val:'',hint:false,graded:false,failed:false})}
-function hintHTML(x,v){
-  const w=x.w,t=norm(v),n=norm(w);let k=0;while(k<t.length&&k<n.length&&t[k]===n[k])k++;
-  if(t){const typed=v.trim();return`<span class="m">${esc(typed.slice(0,k))}</span><span class="x">${esc(typed.slice(k))}</span>${k===0?` <span class="u">(${esc(w[0])}…)</span>`:''}`}
-  return`<span class="m">${esc(w[0])}</span><span class="u">${esc(w.slice(1).replace(/[^ ]/g,'_'))}</span>`;
+function spNew(){Object.assign(play,{st:'input',val:'',hint:0,graded:false,failed:false})}
+const pre=(v,w)=>{const t=norm(v),n=norm(w);let k=0;while(k<t.length&&k<n.length&&t[k]===n[k])k++;return k};
+function hintHTML(x,v,h){
+  const w=x.w,k=pre(v,w);h=h||1;
+  if(norm(v)){const typed=v.trim();return`<span class="m">${esc(typed.slice(0,k))}</span><span class="x">${esc(typed.slice(k))}</span>${k===0?` <span class="u">(${esc(w[0])}…)</span>`:''}`}
+  return`<span class="m">${esc(w.slice(0,h))}</span><span class="u">${esc(w.slice(h).replace(/[^ ]/g,'_'))}</span>`;
 }
 function renderSpell(){
   const p=play,x=p.q[p.i];
@@ -371,19 +372,22 @@ function renderSpell(){
     <div class="bigko">${meanHTML(x)}</div>
     ${done?`<div class="big back" style="margin-top:14px">${esc(x.w)}</div>${canSay?`<button class="say" data-say="${x.n}" aria-label="발음 듣기">${SAY}</button>`:''}`:''}
     ${verdict}
-    ${!done&&p.hint?`<div class="hintw" id="hw">${hintHTML(x,p.val)}</div>`:''}
+    ${!done&&p.hint?`<div class="hintw" id="hw">${hintHTML(x,p.val,p.hint)}</div>`:''}
     ${done&&x.e?`<div class="ex">${esc(x.e)}<i>${esc(x.k)}</i></div>`:''}</div>
    <form class="sp" id="spf" autocomplete="off">
     <input id="spi" type="text" inputmode="latin" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="영단어를 쓰세요" aria-label="영단어 입력" value="${esc(p.val)}" ${done?'disabled':''}>
     ${done?`<div class="btns"><button type="button" class="dark" id="spn">다음 (Enter)</button></div>`
-     :st==='wrong'?`<div class="btns"><button type="button" id="spr">다시 쓰기</button><button type="button" id="sph">힌트 보기</button><button type="button" class="main" id="spa">답 보기</button></div>`
-     :`<div class="btns"><button type="button" id="sph">힌트 보기</button><button type="submit" class="main">확인</button></div>`}
+     :st==='wrong'?`<div class="btns"><button type="button" id="spr">다시 쓰기</button><button type="button" id="sph">${p.hint?'힌트 더 보기':'힌트 보기'}</button><button type="button" class="main" id="spa">답 보기</button></div>`
+     :`<div class="btns"><button type="button" id="sph">${p.hint?'힌트 더 보기':'힌트 보기'}</button><button type="submit" class="main">확인</button></div>`}
    </form></div>`;
   const inp=$('#spi');
   $('#spf').onsubmit=e=>{e.preventDefault();spCheck()};
-  inp.oninput=()=>{p.val=inp.value;const h=$('#hw');if(h)h.innerHTML=hintHTML(x,p.val)};
+  inp.oninput=()=>{p.val=inp.value;const h=$('#hw');if(h)h.innerHTML=hintHTML(x,p.val,p.hint)};
   const b=id=>$(id);
-  if(b('#sph'))b('#sph').onclick=()=>{p.hint=true;renderSpell()};
+  if(b('#sph'))b('#sph').onclick=()=>{
+    if(!p.hint)p.hint=1;
+    else{const v=$('#spi').value;p.hint=Math.min(Math.max(p.hint,pre(v,x.w))+1,x.w.length);p.val=x.w.slice(0,p.hint);if(p.st==='wrong')p.st='input'}
+    renderSpell()};
   if(b('#spr'))b('#spr').onclick=()=>{p.val='';p.st='input';renderSpell()};
   if(b('#spa'))b('#spa').onclick=()=>{spFail();p.st='shown';renderSpell();if(P.auto)speak(x.w)};
   if(b('#spn'))b('#spn').onclick=spNext;
