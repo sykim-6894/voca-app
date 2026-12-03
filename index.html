@@ -252,11 +252,11 @@ function wrongView(){
   const xs=wrongList();
   app.innerHTML=`<div class="wrap"><a class="back" href="#home">← 전체 Day</a>
    <h2 style="margin-top:6px">오답노트</h2><p class="sub">'몰라요'를 누르거나 퀴즈에서 틀린 단어예요. 많이 틀린 순서로 모았어요.</p>
-   <div class="row"><button class="btn main" id="sW" ${xs.length?'':'disabled'}>카드로 외우기</button><button class="btn" id="qW" ${xs.length>3?'':'disabled'}>퀴즈 영→한</button><button class="btn" id="spW" ${xs.length?'':'disabled'}>주관식 한→영</button></div>
+   <div class="row"><button class="btn main" id="sW" ${xs.length?'':'disabled'}>카드로 외우기</button><button class="btn" id="qW" ${xs.length>3?'':'disabled'}>퀴즈 영→한</button><button class="btn" id="qWK" ${xs.length>3?'':'disabled'}>퀴즈 한→영</button><button class="btn" id="spW" ${xs.length?'':'disabled'}>주관식 한→영</button></div>
    ${xs.length?`<ol class="words">${xs.map(x=>rowHTML(x,true).replace('<li class="w">',`<li class="w" data-n="${x.n}">`).replace(/(<div class="no">.*?)(<\/div>)/,`$1<b style="color:var(--red)">×${S[x.n][2]}</b>$2`)).join('')}</ol>
    <button class="btn" id="clr" style="margin-bottom:40px">외운 단어(3단계 이상)는 오답노트에서 빼기</button>`:'<div class="empty">아직 틀린 단어가 없어요. 카드 학습에서 \'몰라요\'를 누른 단어가 여기에 모여요.</div>'}
    <p class="foot" id="sync">${syncText()}</p></div>`;
-  if(xs.length){$('#sW').onclick=()=>study(xs,'오답노트');$('#qW').onclick=()=>quiz(xs,'ek','오답 퀴즈');$('#spW').onclick=()=>spell(xs,'오답 주관식');
+  if(xs.length){$('#sW').onclick=()=>study(xs,'오답노트');$('#qW').onclick=()=>quiz(xs,'ek','오답 퀴즈');$('#qWK').onclick=()=>quiz(xs,'ke','오답 퀴즈');$('#spW').onclick=()=>spell(xs,'오답 주관식');
    $('#clr').onclick=()=>{for(const x of xs)if(lv(x.n)>=3){S[x.n]=[...S[x.n]];S[x.n][2]=0;mark(x.d)}wrongView()}}
   window.scrollTo(0,0);
 }
@@ -425,7 +425,7 @@ function collectView(){
    <div class="days" role="group" aria-label="Day 선택">${days.map(d=>`<button data-sel="${d}" aria-pressed="${P.sel.includes(d)}">Day ${d}</button>`).join('')}</div>
    <div class="row"><button class="btn" id="selAll">전체 선택</button><button class="btn" id="selNone" ${P.sel.length?'':'disabled'}>선택 해제</button></div>
    <h2>${P.sel.length?`선택한 Day ${P.sel.length}개 · ${xs.length}단어`:'Day를 골라 주세요'}</h2>
-   ${xs.length?`<div class="row" style="margin-top:8px"><button class="btn" id="cS">카드로 외우기</button><button class="btn" id="cQ" ${xs.length>3?'':'disabled'}>퀴즈 영→한</button><button class="btn" id="cP">주관식 한→영</button></div>
+   ${xs.length?`<div class="row" style="margin-top:8px"><button class="btn" id="cS">카드로 외우기</button><button class="btn" id="cQ" ${xs.length>3?'':'disabled'}>퀴즈 영→한</button><button class="btn" id="cK" ${xs.length>3?'':'disabled'}>퀴즈 한→영</button><button class="btn" id="cP">주관식 한→영</button></div>
    <div class="seg" role="group" aria-label="목록 가리기">${[['none','모두 보기'],['mean','뜻 가리기'],['word','단어 가리기']].map(([v,t])=>`<button data-hide="${v}" aria-pressed="${P.hide===v}">${t}</button>`).join('')}</div>
    <ol class="words hide-${P.hide}">${xs.map(x=>rowHTML(x,true).replace('<li class="w">',`<li class="w" id="r${x.n}">`)).join('')}</ol>
    <div class="player">
@@ -443,7 +443,7 @@ function collectView(){
   $('#selNone').onclick=()=>{P.sel=[];save()};
   if(!xs.length)return;
   const t=`Day ${P.sel.length>3?P.sel.slice(0,3).join(', ')+' 외':P.sel.join(', ')}`;
-  $('#cS').onclick=()=>study(xs,t);$('#cQ').onclick=()=>quiz(xs,'ek',t+' 퀴즈');$('#cP').onclick=()=>spell(xs,t+' 주관식');
+  $('#cS').onclick=()=>study(xs,t);$('#cQ').onclick=()=>quiz(xs,'ek',t+' 퀴즈');$('#cK').onclick=()=>quiz(xs,'ke',t+' 퀴즈');$('#cP').onclick=()=>spell(xs,t+' 주관식');
   $('#rdGo').onclick=()=>RD.on?pauseRead():startRead();
   $('#rdStop').onclick=()=>{stopRead();RD.i=0;markRow()};
   $('#rdRep').onchange=e=>{P.rep=e.target.checked;savP()};
