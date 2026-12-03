@@ -465,9 +465,13 @@ function readStep(){
   utter(x.w,'en-US',()=>setTimeout(()=>{if(!RD.on||tok!==RD.tok)return;
     utter(koSpeech(x),'ko-KR',()=>setTimeout(()=>{if(!RD.on||tok!==RD.tok)return;RD.i++;readStep()},700))},350));
 }
-function startRead(){if(!canSay||!RD.list.length)return;try{speechSynthesis.cancel()}catch(e){}RD.tok++;RD.on=true;const b=$('#rdGo');if(b)b.textContent='일시 정지';readStep()}
-function pauseRead(){RD.on=false;RD.tok++;try{speechSynthesis.cancel()}catch(e){}const b=$('#rdGo');if(b)b.textContent='이어서 읽기';markRow()}
-function stopRead(){RD.on=false;RD.tok++;try{canSay&&speechSynthesis.cancel()}catch(e){}const b=$('#rdGo');if(b)b.textContent='읽기 시작'}
+let wl=null;
+async function wakeOn(){try{if('wakeLock' in navigator&&!wl&&document.visibilityState==='visible'){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null})}}catch(e){wl=null}}
+function wakeOff(){try{wl&&wl.release()}catch(e){}wl=null}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&RD.on)wakeOn()});
+function startRead(){if(!canSay||!RD.list.length)return;wakeOn();try{speechSynthesis.cancel()}catch(e){}RD.tok++;RD.on=true;const b=$('#rdGo');if(b)b.textContent='일시 정지';readStep()}
+function pauseRead(){wakeOff();RD.on=false;RD.tok++;try{speechSynthesis.cancel()}catch(e){}const b=$('#rdGo');if(b)b.textContent='이어서 읽기';markRow()}
+function stopRead(){if(RD.on)wakeOff();RD.on=false;RD.tok++;try{canSay&&speechSynthesis.cancel()}catch(e){}const b=$('#rdGo');if(b)b.textContent='읽기 시작'}
 function markRow(scroll){
   app.querySelectorAll('.w.cur').forEach(e=>e.classList.remove('cur'));
   const x=RD.list[RD.i],n=$('#rdNow');if(!x)return;
