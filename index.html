@@ -371,7 +371,7 @@ function importScreen(){
   app.innerHTML=`<div class="band"><div class="wrap"><h1>영단어 암기장</h1><p>처음 한 번만 단어 파일을 불러와 주세요.</p></div></div>
   <div class="wrap"><div class="empty" style="text-align:left;color:var(--ink)">
    <p style="margin-top:0">교재 단어 데이터는 저작권 때문에 이 사이트에 들어 있지 않아요. 갖고 계신 <b>words.json</b> 파일을 고르면 이 브라우저에 저장되고, 다음부터는 바로 열려요.</p>
-   <label class="btn main" style="display:inline-flex;align-items:center">words.json 고르기<input type="file" id="wf0" hidden></label>
+   <label class="btn main" style="display:inline-flex;align-items:center">단어파일 고르기<input type="file" id="wf0" hidden></label>
    <p class="sub" style="margin-top:12px">카톡으로 받은 파일은 파일 선택 화면의 <b>최근 파일</b>이나 <b>다운로드 → KakaoTalk</b> 폴더(아이폰은 <b>파일 앱 → 다운로드</b>)에 있어요.</p>
    <p id="err" class="sub" style="margin-top:12px"></p></div></div>`;
   $('#wf0').onchange=ev=>loadWordFile(ev.target.files[0]);
