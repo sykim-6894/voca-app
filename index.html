@@ -117,6 +117,8 @@ ol.words{list-style:none;padding:0;margin:14px 0 24px}
 .days button{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);font:600 14px "Inter Tight",sans-serif}
 .days button[aria-pressed=true]{background:var(--blue);color:#fff;border-color:transparent}
 .player{position:sticky;bottom:0;z-index:5;background:var(--bg);border-top:1px solid var(--line);padding:10px 0 max(10px,env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.player .au{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-bottom:8px;border-bottom:1px dashed var(--line)}
+.player .au span{flex:1 1 180px;font-size:13px;color:var(--mut)}
 .player .now{flex:1 1 100%;font-size:14px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .player .btn{padding:8px 12px}.player label{display:inline-flex;align-items:center;gap:6px;min-height:44px;font-weight:600}
 .player input[type=checkbox]{width:20px;height:20px;accent-color:var(--blue)}
@@ -429,6 +431,9 @@ function collectView(){
    <div class="seg" role="group" aria-label="목록 가리기">${[['none','모두 보기'],['mean','뜻 가리기'],['word','단어 가리기']].map(([v,t])=>`<button data-hide="${v}" aria-pressed="${P.hide===v}">${t}</button>`).join('')}</div>
    <ol class="words hide-${P.hide}">${xs.map(x=>rowHTML(x,true).replace('<li class="w">',`<li class="w" id="r${x.n}">`)).join('')}</ol>
    <div class="player">
+    <div class="au"><span id="auNow">${auText()}</span>
+     <button class="btn main" id="auGo">${AU.on&&!AU.el.paused?'음원 일시 정지':'음원으로 듣기'}</button>
+     <label class="btn" style="display:inline-flex;align-items:center">음원 파일 불러오기<input type="file" id="auf" multiple accept="audio/*,.mp3" hidden></label></div>
     <div class="now" id="rdNow">${canSay?'읽기를 누르면 단어 → 뜻 순서로 읽어 줘요. 번호를 누르면 거기서부터 읽어요.':'이 브라우저는 읽어 주기를 지원하지 않아요.'}</div>
     <button class="btn main" id="rdGo" ${canSay?'':'disabled'}>읽기 시작</button>
     <button class="btn" id="rdStop" ${canSay?'':'disabled'}>처음으로</button>
@@ -444,7 +449,9 @@ function collectView(){
   if(!xs.length)return;
   const t=`Day ${P.sel.length>3?P.sel.slice(0,3).join(', ')+' 외':P.sel.join(', ')}`;
   $('#cS').onclick=()=>study(xs,t);$('#cQ').onclick=()=>quiz(xs,'ek',t+' 퀴즈');$('#cK').onclick=()=>quiz(xs,'ke',t+' 퀴즈');$('#cP').onclick=()=>spell(xs,t+' 주관식');
-  $('#rdGo').onclick=()=>RD.on?pauseRead():startRead();
+  $('#rdGo').onclick=()=>RD.on?pauseRead():(auStop(),startRead());
+  $('#auGo').onclick=()=>auToggle();
+  $('#auf').onchange=ev=>auLoad(ev.target.files);
   $('#rdStop').onclick=()=>{stopRead();RD.i=0;markRow()};
   $('#rdRep').onchange=e=>{P.rep=e.target.checked;savP()};
   $('#rdRate').onchange=e=>{P.rate=+e.target.value;savP()};
@@ -478,6 +485,52 @@ function markRow(scroll){
   const li=$('#r'+x.n);if(li&&(RD.on||RD.i>0)){li.classList.add('cur');if(scroll)li.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})}
   if(n&&(RD.on||RD.i>0))n.textContent=`${RD.i+1} / ${RD.list.length} · Day ${x.d} · ${x.w}${P.rep?' · 반복 중':''}`;
 }
+
+/* ---------- recorded audio (keeps playing with the screen off) ---------- */
+const AU={el:new Audio(),map:{},q:[],i:0,on:false,url:null};
+AU.el.preload='auto';
+function idb(){return new Promise((res,rej)=>{const r=indexedDB.open('voca-audio',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+async function idbPut(k,v){const d=await idb();return new Promise((res,rej)=>{const t=d.transaction('f','readwrite');t.objectStore('f').put(v,k);t.oncomplete=res;t.onerror=()=>rej(t.error)})}
+async function idbAll(){const d=await idb();return new Promise((res,rej)=>{const out={},c=d.transaction('f').objectStore('f').openCursor();c.onsuccess=()=>{const k=c.result;if(k){out[k.key]=k.value;k.continue()}else res(out)};c.onerror=()=>rej(c.error)})}
+try{idbAll().then(m=>{Object.assign(AU.map,m);const n=$('#auNow');if(n)n.textContent=auText()}).catch(()=>{})}catch(e){}
+function auText(){
+  const have=Object.keys(AU.map).length,sel=(P.sel||[]),ok=sel.filter(d=>AU.map[d]).length;
+  if(AU.on){const d=AU.q[AU.i];return`Day ${d} 음원 ${AU.el.paused?'일시 정지':'재생 중'} · ${AU.i+1}/${AU.q.length}${P.rep?' · 반복':''} · 화면을 꺼도 계속 나와요`}
+  if(!have)return'원어민 음원(Day01.mp3~)을 한 번 불러오면, 화면을 꺼도 계속 들을 수 있어요.';
+  return`음원 ${have}개 저장됨 · 선택한 Day 중 ${ok}/${sel.length}개 재생 가능`;
+}
+function auUI(){const n=$('#auNow');if(n)n.textContent=auText();const b=$('#auGo');if(b)b.textContent=AU.on&&!AU.el.paused?'음원 일시 정지':(AU.on?'음원 이어서 듣기':'음원으로 듣기')}
+async function auLoad(files){
+  let n=0,bad=0;
+  for(const f of files){const m=f.name.match(/day\s*0*(\d+)/i)||f.name.match(/0*(\d+)/);const d=m&&+m[1];
+    if(d&&BY[d]){AU.map[d]=f;n++;try{await idbPut(d,f)}catch(e){bad++}}}
+  const t=$('#auNow');if(t)t.textContent=n?`음원 ${n}개를 불러왔어요.${bad?' (이 브라우저에는 저장이 안 돼서 다음에 다시 불러와야 해요)':''}`:'파일 이름에서 Day 번호를 찾지 못했어요. Day01.mp3 같은 파일을 골라 주세요.';
+  if(n)setTimeout(auUI,1800);
+}
+function auToggle(){
+  if(AU.on){if(AU.el.paused)AU.el.play().catch(()=>{});else AU.el.pause();return}
+  const q=(P.sel||[]).filter(d=>AU.map[d]);
+  if(!q.length){const f=$('#auf');if(f)f.click();return}
+  stopRead();AU.q=q;AU.i=0;AU.on=true;auPlay();
+}
+function auPlay(){
+  const d=AU.q[AU.i];if(AU.url)URL.revokeObjectURL(AU.url);
+  AU.url=URL.createObjectURL(AU.map[d]);AU.el.src=AU.url;
+  AU.el.play().catch(()=>{const n=$('#auNow');if(n)n.textContent='재생을 시작하지 못했어요. 버튼을 한 번 더 눌러 주세요.'});
+  try{if('mediaSession' in navigator){navigator.mediaSession.metadata=new MediaMetadata({title:`Day ${d}`,artist:'영단어 암기장',album:'단어 듣기'});
+    navigator.mediaSession.setActionHandler('play',()=>AU.el.play());navigator.mediaSession.setActionHandler('pause',()=>AU.el.pause());
+    navigator.mediaSession.setActionHandler('nexttrack',()=>auNext(1));navigator.mediaSession.setActionHandler('previoustrack',()=>auNext(-1))}}catch(e){}
+  auUI();
+}
+function auNext(step){
+  if(!AU.on)return;AU.i+=step;
+  if(AU.i<0)AU.i=0;
+  if(AU.i>=AU.q.length){if(P.rep)AU.i=0;else{auStop();return}}
+  auPlay();
+}
+function auStop(){if(!AU.on)return;AU.on=false;try{AU.el.pause();AU.el.removeAttribute('src');AU.el.load()}catch(e){}auUI()}
+AU.el.addEventListener('ended',()=>auNext(1));
+AU.el.addEventListener('play',auUI);AU.el.addEventListener('pause',auUI);
 
 /* ---------- events ---------- */
 app.addEventListener('click',e=>{
